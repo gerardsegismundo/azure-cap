@@ -1,0 +1,56 @@
+trigger:
+  - dev
+  - test
+  - prod
+
+parameters:
+  - name: environment
+    displayName: Environment
+    type: string
+    default: dev
+    values:
+      - dev
+      - test
+      - prod
+
+stages:
+  - stage: Terraform
+    displayName: 'Terraform Deployment'
+    jobs:
+      - job: PlanAndApply
+        displayName: 'Terraform Plan and Apply'
+        pool:
+          vmImage: 'ubuntu-latest'
+        
+        steps:
+          - task: TerraformInstaller@0
+            displayName: 'Install Terraform'
+            inputs:
+              terraformVersion: 'latest'
+
+          - task: AzureCLI@2
+            displayName: 'Azure CLI Login'
+            inputs:
+              azureSubscription: 'your-azure-service-connection'
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                echo "Logged in to Azure"
+
+          - bash: |
+              cd terraform-infra/scripts
+              chmod +x terraform-init.sh terraform-plan.sh terraform-apply.sh
+            displayName: 'Make scripts executable'
+
+          - bash: |
+              ../scripts/terraform-init.sh ${{ parameters.environment }}
+            displayName: 'Initialize Terraform'
+
+          - bash: |
+              ../scripts/terraform-plan.sh ${{ parameters.environment }}
+            displayName: 'Terraform Plan'
+
+          - bash: |
+              ../scripts/terraform-apply.sh ${{ parameters.environment }}
+            displayName: 'Terraform Apply'
+            condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/${{ parameters.environment }}'))
